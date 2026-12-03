@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using ApplicationTracker.Api.Data;
+using ApplicationTracker.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,9 @@ namespace ApplicationTracker.Api.Tests.Helpers;
 public class TestApi : WebApplicationFactory<Program>
 {
   public const string Password = "Passord123";
+
+  // Records emails instead of sending them
+  public FakeEmailService Email { get; } = new();
 
   public TestApi()
   {
@@ -29,6 +33,10 @@ public class TestApi : WebApplicationFactory<Program>
       // Replace PostgreSQL with an in-memory database
       services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
       services.AddDbContext<ApplicationDbContext>(options => options.UseInMemoryDatabase(databaseName));
+
+      // Never send real emails from tests
+      services.RemoveAll<IEmailService>();
+      services.AddSingleton<IEmailService>(Email);
     });
   }
 
