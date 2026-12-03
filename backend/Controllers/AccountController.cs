@@ -1,18 +1,12 @@
-using Microsoft.AspNetCore.Mvc;
-using System;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
-using System.Threading.Tasks;
+using System.ComponentModel.DataAnnotations;
+using System.Security.Cryptography;
 using ApplicationTracker.Api.Data;
 using ApplicationTracker.Api.Models;
 using ApplicationTracker.Api.Services;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using System.Linq;
-using System.Security.Cryptography;
-using System.ComponentModel.DataAnnotations;
 
 namespace ApplicationTracker.Api.Controllers
 {
@@ -23,21 +17,26 @@ namespace ApplicationTracker.Api.Controllers
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
     private readonly TokenService _tokenService;
+    private readonly IEmailService _emailService;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
       ApplicationDbContext context,
       UserManager<User> userManager,
       TokenService tokenService,
+      IEmailService emailService,
       ILogger<AccountController> logger)
     {
       _context = context;
       _userManager = userManager;
       _tokenService = tokenService;
+      _emailService = emailService;
       _logger = logger;
     }
 
+    // Rate limited so nobody can flood a user's inbox with reset emails
     [HttpPost("forgot-password")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
     {
       // Validation
@@ -71,7 +70,7 @@ namespace ApplicationTracker.Api.Controllers
       {
         try
         {
-          await SendResetEmail(user.Email!, resetLink);
+          await _emailService.SendPasswordResetEmail(user.Email!, resetLink);
           _logger.LogInformation("Password reset email sent for user {UserId}", userId);
         }
         catch (Exception ex)
@@ -84,6 +83,7 @@ namespace ApplicationTracker.Api.Controllers
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
     {
       // Validation
@@ -127,47 +127,6 @@ namespace ApplicationTracker.Api.Controllers
 
       return Ok();
     }
-
-    private static readonly HttpClient _httpClient = new();
-
-    private static async Task SendResetEmail(string toEmail, string resetLink)
-    {
-      var apiKey = Environment.GetEnvironmentVariable("RESEND_API_KEY")
-          ?? throw new InvalidOperationException("RESEND_API_KEY env variable is not set.");
-      var fromEmail = Environment.GetEnvironmentVariable("RESEND_FROM") ?? "Mine Søknader <onboarding@resend.dev>";
-
-      var payload = new
-      {
-        from = fromEmail,
-        to = new[] { toEmail },
-        subject = "Tilbakestill passord – Mine Søknader",
-        html = $@"
-        <div style='font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;'>
-          <h2 style='color: #0f172a;'>Tilbakestill passord</h2>
-          <p>Du har bedt om å tilbakestille passordet ditt. Klikk på knappen under:</p>
-          <a href='{resetLink}' style='display: inline-block; padding: 12px 24px; background: #0ea5e9; color: white; text-decoration: none; border-radius: 8px; font-weight: 600;'>
-            Tilbakestill passord
-          </a>
-          <p style='margin-top: 16px; color: #64748b; font-size: 14px;'>
-            Lenken utløper om 1 time. Hvis du ikke ba om dette, kan du ignorere denne e-posten.
-          </p>
-        </div>"
-      };
-
-      var json = JsonSerializer.Serialize(payload);
-      using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
-      request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-      request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-
-      var response = await _httpClient.SendAsync(request);
-
-      if (!response.IsSuccessStatusCode)
-      {
-        var body = await response.Content.ReadAsStringAsync();
-        throw new Exception($"Resend API failed ({response.StatusCode}): {body}");
-      }
-    }
-
   }
 
   public class ResetPasswordRequest
