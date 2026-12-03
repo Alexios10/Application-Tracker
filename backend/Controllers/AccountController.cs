@@ -23,12 +23,18 @@ namespace ApplicationTracker.Api.Controllers
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
     private readonly TokenService _tokenService;
+    private readonly ILogger<AccountController> _logger;
 
-    public AccountController(ApplicationDbContext context, UserManager<User> userManager, TokenService tokenService)
+    public AccountController(
+      ApplicationDbContext context,
+      UserManager<User> userManager,
+      TokenService tokenService,
+      ILogger<AccountController> logger)
     {
       _context = context;
       _userManager = userManager;
       _tokenService = tokenService;
+      _logger = logger;
     }
 
     [HttpPost("forgot-password")]
@@ -58,19 +64,19 @@ namespace ApplicationTracker.Api.Controllers
       var frontendUrl = Environment.GetEnvironmentVariable("FRONTEND_URL") ?? "https://minesoknader.no";
       var resetLink = $"{frontendUrl}/reset-password?token={Uri.EscapeDataString(token)}";
 
-      // Send the email in the background - don't block the HTTP response
+      // Send the email in the background - don't block the HTTP response.
+      // Log the user id, never the email address (personal data must stay out of the logs).
+      var userId = user.Id;
       _ = Task.Run(async () =>
       {
         try
         {
           await SendResetEmail(user.Email!, resetLink);
-          Console.WriteLine($"[EMAIL] Reset-e-post sendt til {user.Email}");
+          _logger.LogInformation("Password reset email sent for user {UserId}", userId);
         }
         catch (Exception ex)
         {
-          Console.WriteLine($"[EMAIL ERROR] {ex.GetType().Name}: {ex.Message}");
-          if (ex.InnerException != null)
-            Console.WriteLine($"[EMAIL INNER] {ex.InnerException.GetType().Name}: {ex.InnerException.Message}");
+          _logger.LogError(ex, "Failed to send password reset email for user {UserId}", userId);
         }
       });
 
@@ -130,8 +136,6 @@ namespace ApplicationTracker.Api.Controllers
           ?? throw new InvalidOperationException("RESEND_API_KEY env variable is not set.");
       var fromEmail = Environment.GetEnvironmentVariable("RESEND_FROM") ?? "Mine Søknader <onboarding@resend.dev>";
 
-      Console.WriteLine($"[EMAIL DEBUG] Sending to: {toEmail}, from: {fromEmail}");
-
       var payload = new
       {
         from = fromEmail,
@@ -156,12 +160,12 @@ namespace ApplicationTracker.Api.Controllers
       request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
       var response = await _httpClient.SendAsync(request);
-      var body = await response.Content.ReadAsStringAsync();
 
       if (!response.IsSuccessStatusCode)
-        throw new Exception($"Resend API feilet ({response.StatusCode}): {body}");
-
-      Console.WriteLine($"[EMAIL] Resend response: {body}");
+      {
+        var body = await response.Content.ReadAsStringAsync();
+        throw new Exception($"Resend API failed ({response.StatusCode}): {body}");
+      }
     }
 
   }
