@@ -1,14 +1,11 @@
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using ApplicationTracker.Api.Data;
 using ApplicationTracker.Api.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Linq;
-using System.Security.Claims;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Identity;
 
 namespace ApplicationTracker.Api.Controllers
 {

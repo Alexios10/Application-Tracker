@@ -110,7 +110,7 @@ Application-Tracker/
 │   ├── Data/           # EF Core DbContext
 │   ├── Migrations/     # Database migrations
 │   ├── Models/         # Database models and DTOs
-│   └── services/       # Token handling
+│   └── Services/       # Tokens and email
 └── tests/ApplicationTracker.Api.Tests/   # Backend tests, same folders as backend/
 ```
 
