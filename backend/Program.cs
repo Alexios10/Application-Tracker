@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -132,11 +133,30 @@ builder.Services.AddCors(options =>
 });
 
 // ---------- RATE LIMITING ----------
+// Requests reach us through Vercel and Railway, so the connection only shows Railway's own address.
+// Vercel sends the visitor's address in a header. Anyone can call Railway directly and fake that header,
+// so we only trust it together with the secret that Vercel adds (see frontend/vercel.json).
+var originSecret = Environment.GetEnvironmentVariable("ORIGIN_SECRET") ?? "";
+
+string VisitorAddress(HttpContext context)
+{
+    var secret = context.Request.Headers["X-Origin-Secret"].ToString();
+    var visitor = context.Request.Headers["X-Vercel-Forwarded-For"].ToString();
+
+    var isFromVercel = originSecret != "" && CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(originSecret));
+
+    if (isFromVercel && visitor != "")
+        return visitor;
+
+    return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
+
 builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: VisitorAddress(context),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 100,
@@ -145,7 +165,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("auth", context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: VisitorAddress(context),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
@@ -181,19 +201,6 @@ app.Use(async (context, next) =>
         "frame-ancestors 'none'; " +
         "base-uri 'self'; " +
         "form-action 'self';";
-    await next();
-});
-
-// TEMPORARY: shows which header holds the visitor's address. Remove when it is checked.
-// Only logs for /api/auth/me?log-ip=1, so other visitors' addresses are not logged.
-app.Use(async (context, next) =>
-{
-    if (context.Request.Path == "/api/auth/me" && context.Request.Query["log-ip"] == "1")
-        app.Logger.LogInformation(
-            "Visitor address check: X-Real-IP={RealIp} | X-Forwarded-For={ForwardedFor} | X-Vercel-Forwarded-For={VercelForwardedFor}",
-            context.Request.Headers["X-Real-IP"].ToString(),
-            context.Request.Headers["X-Forwarded-For"].ToString(),
-            context.Request.Headers["X-Vercel-Forwarded-For"].ToString());
     await next();
 });
 

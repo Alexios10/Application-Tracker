@@ -14,14 +14,16 @@ namespace ApplicationTracker.Api.Tests.Helpers;
 public class TestApi : WebApplicationFactory<Program>
 {
   public const string Password = "Passord123";
+  public const string OriginSecret = "test-secret";
 
   // Records emails instead of sending them
   public FakeEmailService Email { get; } = new();
 
   public TestApi()
   {
-    // Program.cs and TokenService read JWT_KEY from an environment variable
+    // Program.cs and TokenService read these from environment variables
     Environment.SetEnvironmentVariable("JWT_KEY", "test-nokkel-som-er-minst-32-tegn-lang");
+    Environment.SetEnvironmentVariable("ORIGIN_SECRET", OriginSecret);
   }
 
   protected override void ConfigureWebHost(IWebHostBuilder builder)
