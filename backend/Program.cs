@@ -184,6 +184,16 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// TEMPORARY: shows which address the rate limiter counts on. Remove when it is checked.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path == "/api/auth/me")
+        app.Logger.LogInformation("Rate limit address: {Address}, forwarded hops: {Hops}",
+            context.Connection.RemoteIpAddress,
+            context.Request.Headers.GetCommaSeparatedValues("X-Forwarded-For").Length);
+    await next();
+});
+
 app.UseRateLimiter();
 app.UseCors();
 app.UseAuthentication();
