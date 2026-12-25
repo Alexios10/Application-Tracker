@@ -25,7 +25,8 @@ const ForgotPasswordPage: React.FC = () => {
       });
 
       if (!res.ok) {
-        setError("Noe gikk galt. Prøv igjen.");
+        const data = await res.json();
+        setError(data.error || "Noe gikk galt. Prøv igjen.");
         setLoading(false);
         return;
       }
