@@ -90,6 +90,7 @@ The app runs on `http://localhost:8080`.
 | `JWT_KEY` | Signing login tokens (at least 32 characters) |
 | `FRONTEND_URL` | Links in password reset emails |
 | `RESEND_API_KEY`, `RESEND_FROM` | Sending email |
+| `ORIGIN_SECRET` | Proves that a request came through Vercel. Same value in Vercel and Railway |
 
 ---
 
