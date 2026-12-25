@@ -184,13 +184,16 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// TEMPORARY: shows which address the rate limiter counts on. Remove when it is checked.
+// TEMPORARY: shows which header holds the visitor's address. Remove when it is checked.
+// Only logs for /api/auth/me?log-ip=1, so other visitors' addresses are not logged.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path == "/api/auth/me")
-        app.Logger.LogInformation("Rate limit address: {Address}, forwarded hops: {Hops}",
-            context.Connection.RemoteIpAddress,
-            context.Request.Headers.GetCommaSeparatedValues("X-Forwarded-For").Length);
+    if (context.Request.Path == "/api/auth/me" && context.Request.Query["log-ip"] == "1")
+        app.Logger.LogInformation(
+            "Visitor address check: X-Real-IP={RealIp} | X-Forwarded-For={ForwardedFor} | X-Vercel-Forwarded-For={VercelForwardedFor}",
+            context.Request.Headers["X-Real-IP"].ToString(),
+            context.Request.Headers["X-Forwarded-For"].ToString(),
+            context.Request.Headers["X-Vercel-Forwarded-For"].ToString());
     await next();
 });
 
