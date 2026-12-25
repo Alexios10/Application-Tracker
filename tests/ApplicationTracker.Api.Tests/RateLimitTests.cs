@@ -53,4 +53,20 @@ public class RateLimitTests
 
     Assert.Equal(HttpStatusCode.TooManyRequests, await TryLogin(client, "203.0.113.11", "wrong"));
   }
+
+  [Fact]
+  public async Task WhenStopped_TheVisitorIsToldToWait()
+  {
+    using var api = new TestApi();
+    var client = api.NewClient();
+
+    for (var i = 1; i <= 10; i++)
+      await TryLogin(client, "203.0.113.1", "wrong");
+
+    var response = await client.PostAsJsonAsync("/api/auth/login", new { username = "ola", password = "feil" });
+    var body = await response.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+
+    Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+    Assert.Equal("For mange forsøk. Vent noen minutter og prøv igjen.", body!["error"]);
+  }
 }

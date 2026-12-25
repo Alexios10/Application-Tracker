@@ -173,6 +173,9 @@ builder.Services.AddRateLimiter(options =>
             }));
 
     options.RejectionStatusCode = 429;
+    options.OnRejected = async (context, cancellationToken) =>
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "For mange forsøk. Vent noen minutter og prøv igjen." }, cancellationToken);
 });
 
 // ---------- JSON ----------
